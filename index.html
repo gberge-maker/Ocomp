@@ -1,0 +1,519 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { 
+  BookOpen, HelpCircle, RefreshCcw, Layers, ArrowRight, Target, Menu, X, Zap, 
+  Type, Gavel, Clock, Utensils, Table as TableIcon, Search, Loader2, Image as ImageIcon,
+  CheckCircle2, AlertCircle, PlayCircle, Trophy, Brain, CreditCard, Book
+} from 'lucide-react';
+
+// Llave de la API para generación de imágenes (el entorno la proporciona)
+const apiKey = "";
+
+// --- COMPONENTES AUXILIARES ---
+
+const ImagenGenerada = ({ prompt, alt, fallback, className = "w-full h-64 object-cover" }) => {
+  const [imageUrl, setImageUrl] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+
+  const generarImagen = async (retryCount = 0) => {
+    try {
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-generate-001:predict?key=${apiKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            instances: [{ prompt }],
+            parameters: { sampleCount: 1 }
+          }),
+        }
+      );
+      if (!response.ok) throw new Error('Error de API');
+      const result = await response.json();
+      const base64 = result.predictions?.[0]?.bytesBase64Encoded;
+      if (base64) setImageUrl(`data:image/png;base64,${base64}`);
+      else throw new Error('Sin datos de imagen');
+    } catch (err) {
+      if (retryCount < 5) {
+        const delay = Math.pow(2, retryCount) * 1000;
+        setTimeout(() => generarImagen(retryCount + 1), delay);
+      } else setError(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { generarImagen(); }, [prompt]);
+
+  if (loading) return (
+    <div className={`${className} bg-slate-100 flex flex-col items-center justify-center gap-3 rounded-2xl`}>
+      <Loader2 className="animate-spin text-blue-500" size={32} />
+      <span className="text-base font-bold text-slate-400 uppercase tracking-widest font-sans">Generando con IA...</span>
+    </div>
+  );
+  if (error || !imageUrl) return <img src={fallback} alt={alt} className={`${className} rounded-2xl`} />;
+  return <img src={imageUrl} alt={alt} className={`${className} transition-transform duration-500 group-hover:scale-105 rounded-2xl`} />;
+};
+
+const BotonVolver = ({ onClick }) => (
+  <button 
+    onClick={onClick} 
+    className="mb-8 flex items-center gap-3 text-blue-600 font-bold hover:underline text-xl group transition-all"
+  >
+    <ArrowRight className="rotate-180 transition-transform group-hover:-translate-x-2" size={24} /> 
+    Volver
+  </button>
+);
+
+const MenuCard = ({ title, desc, type, imagePrompt, fallback, color, onClick }) => {
+  const btnColors = { orange: "bg-orange-600 hover:bg-orange-700", blue: "bg-blue-600 hover:bg-blue-700", purple: "bg-purple-600 hover:bg-purple-700" };
+  return (
+    <div className="bg-white rounded-[2rem] shadow-xl overflow-hidden border border-slate-100 flex flex-col h-full transition-all group hover:shadow-2xl">
+      <div className="h-48 overflow-hidden relative">
+        <ImagenGenerada prompt={imagePrompt} alt={title} fallback={fallback} className="w-full h-full object-cover" />
+        <div className="absolute inset-0 bg-slate-900/10 group-hover:bg-transparent transition-colors flex items-end p-6">
+          <span className={`${btnColors[color]} text-white text-[10px] font-black px-3 py-1.5 rounded-lg tracking-widest uppercase shadow-md`}>{type}</span>
+        </div>
+      </div>
+      <div className="p-8 flex flex-col flex-grow text-center font-sans">
+        <h3 className="text-3xl font-black mb-4 text-slate-800 capitalize tracking-tight">{title}</h3>
+        <p className="text-slate-500 mb-8 text-lg italic leading-relaxed">{desc}</p>
+        <button onClick={onClick} className={`mt-auto ${btnColors[color]} text-white py-4 rounded-2xl font-bold flex items-center justify-center gap-3 transition-all uppercase text-sm tracking-widest shadow-lg`}>
+          Ver más <ArrowRight size={18} />
+        </button>
+      </div>
+    </div>
+  );
+};
+
+const FlashCard = ({ card, isFlipped, onFlip }) => (
+  <div className="h-72 cursor-pointer perspective-1000 group font-sans" onClick={onFlip}>
+    <div className={`relative w-full h-full transition-all duration-500 transform-style-3d ${isFlipped ? 'rotate-y-180' : ''}`}>
+      <div className="absolute w-full h-full backface-hidden bg-white border-2 border-slate-200 rounded-[2rem] p-8 flex flex-col items-center justify-center text-center shadow-lg group-hover:border-blue-400 transition-all">
+        <div className="text-xl font-bold text-slate-800 leading-snug italic" dangerouslySetInnerHTML={{ __html: `"${card.text}"` }}></div>
+        <span className="mt-10 text-sm font-black text-blue-500 uppercase border-2 border-blue-100 px-5 py-2 rounded-full tracking-widest">Toca para analizar</span>
+      </div>
+      <div className="absolute w-full h-full rotate-y-180 backface-hidden bg-slate-900 text-white rounded-[2rem] p-8 flex flex-col items-center justify-center text-center shadow-xl border-2 border-blue-500 overflow-y-auto">
+        <h4 className="text-xl font-black mb-3 text-blue-400 uppercase tracking-tighter italic font-mono">{card.type}</h4>
+        <p className="text-base opacity-80 leading-relaxed font-medium italic">{card.explanation}</p>
+      </div>
+    </div>
+  </div>
+);
+
+const MinimalPairItem = ({ title, a, b, hint, exp, imagePrompt }) => (
+  <div className="bg-white p-10 rounded-[2.5rem] border shadow-lg overflow-hidden mb-12 font-sans">
+    <h4 className="text-2xl font-black text-slate-400 uppercase tracking-widest mb-8 border-b pb-4 italic">{title}</h4>
+    <div className="grid lg:grid-cols-2 gap-12 items-start">
+      <div className="space-y-8">
+        <div className="p-6 bg-slate-50 rounded-2xl border border-slate-200">
+          <p className="text-xl italic mb-2" dangerouslySetInnerHTML={{ __html: a }}></p>
+        </div>
+        <div className="p-6 bg-slate-50 rounded-2xl border border-slate-200">
+          <p className="text-xl italic mb-2" dangerouslySetInnerHTML={{ __html: b }}></p>
+        </div>
+        <div className="bg-blue-50 p-8 rounded-2xl border border-blue-100 shadow-lg">
+          <p className="text-xs font-black text-blue-600 uppercase mb-4 tracking-widest flex items-center gap-3 italic"><Target size={20} /> Pista de análisis</p>
+          <p className="text-lg text-slate-600 mb-4 italic font-medium">{hint}</p>
+          <p className="text-base text-slate-700 leading-relaxed italic" dangerouslySetInnerHTML={{ __html: exp }}></p>
+        </div>
+      </div>
+      <div className="rounded-[2.5rem] overflow-hidden shadow-2xl h-full min-h-[350px] group border-8 border-white ring-1 ring-slate-100">
+        <ImagenGenerada prompt={imagePrompt} alt={title} className="w-full h-full object-cover" />
+      </div>
+    </div>
+  </div>
+);
+
+const TarjetaPractica = ({ title, icon, desc, color, onClick }) => {
+  const colors = { blue: "bg-blue-50 text-blue-600 border-blue-100 hover:bg-blue-100", purple: "bg-purple-50 text-purple-600 border-purple-100 hover:bg-purple-100", teal: "bg-teal-50 text-teal-600 border-teal-100 hover:bg-teal-100", orange: "bg-orange-50 text-orange-600 border-orange-100 hover:bg-orange-100" };
+  return (
+    <div onClick={onClick} className={`p-8 rounded-[2rem] border shadow-sm cursor-pointer hover:scale-105 transition-all flex flex-col items-center text-center ${colors[color]} font-sans`}>
+      <div className="mb-4 bg-white p-5 rounded-3xl shadow-sm">{icon}</div>
+      <h4 className="font-black uppercase text-sm mb-2 font-mono tracking-widest">{title}</h4>
+      <p className="text-slate-500 text-xs italic leading-tight uppercase font-medium">{desc}</p>
+    </div>
+  );
+};
+
+// --- COMPONENTES DE PÁGINA ---
+
+const HomePage = ({ setCurrentPage, setPracticeView }) => (
+  <div className="animate-in fade-in duration-700 font-sans">
+    <header className="bg-slate-900 text-white py-24 px-8 text-center relative overflow-hidden border-b border-blue-900/30 shadow-2xl">
+      <h1 className="text-6xl sm:text-7xl font-black mb-6 tracking-tight uppercase">Sintaxis compuesta</h1>
+      <p className="text-xl sm:text-2xl max-w-5xl mx-auto text-slate-300 leading-relaxed font-medium">
+        Manual digital de referencia basado en la NGLE y el GTG para 4º de la Eso.
+      </p>
+    </header>
+    <main className="max-w-6xl mx-auto py-16 px-8">
+      <section className="grid md:grid-cols-3 gap-10 mb-20">
+        <MenuCard title="Las morcillas" desc="Coordinación y yuxtaposición independiente." type="Independencia" imagePrompt="Traditional spanish morcilla slices with rice and onion on a plate, food photography." fallback="https://lacabanenca.es/wp-content/uploads/2021/04/morcilla-cebolla-arroz.jpg" color="orange" onClick={() => setCurrentPage('independientes')} />
+        <MenuCard title="Los huevos fritos" desc="Oraciones subordinadas y dependencia jerárquica." type="Dependencia" imagePrompt="Macro photography of a single fried egg with liquid yolk." fallback="https://upload.wikimedia.org/wikipedia/commons/thumb/b/be/Sunny_side_up_egg_2.jpg/1200px-Sunny_side_up_egg_2.jpg" color="blue" onClick={() => setCurrentPage('sustantivas')} />
+        <MenuCard title="Las chirlas" desc="Interordinación e interdependencia mutua." type="Interdependencia" imagePrompt="Clams in parsley sauce, top view, mediterranean luxury plate." fallback="https://pescadoacasa.com/wp-content/uploads/2021/11/chirla-grande-rosellona.jpg" color="purple" onClick={() => setCurrentPage('adverbiales')} />
+      </section>
+      <div className="bg-blue-600 text-white p-12 rounded-[2.5rem] flex flex-col lg:grid lg:grid-cols-3 items-center gap-12 shadow-2xl transition-all hover:scale-[1.01]">
+        <div className="lg:col-span-2">
+          <h2 className="text-4xl font-black mb-4 uppercase tracking-tighter italic">Zona interactiva</h2>
+          <p className="text-xl opacity-90 leading-relaxed">Retos de análisis inverso, tests de 20 preguntas y pares mínimos comparativos ilustrados por IA.</p>
+        </div>
+        <div className="w-full flex justify-center">
+          <button onClick={() => {setCurrentPage('práctica'); setPracticeView('menu');}} className="bg-white text-blue-600 px-10 py-5 rounded-full font-black flex items-center gap-3 hover:scale-105 transition-all shadow-xl uppercase text-lg tracking-widest">Entrar ahora <PlayCircle size={28} /></button>
+        </div>
+      </div>
+    </main>
+  </div>
+);
+
+const IndependientesPage = ({ onBack }) => (
+  <div className="max-w-5xl mx-auto py-16 px-8 animate-in slide-in-from-bottom-4 font-sans">
+    <BotonVolver onClick={onBack} />
+    <h2 className="text-6xl font-black text-slate-900 mb-10 border-l-8 border-orange-500 pl-8 uppercase tracking-tighter">Independientes</h2>
+    
+    <section className="bg-orange-50 p-10 rounded-[2.5rem] border border-orange-200 mb-12 shadow-sm">
+      <h4 className="text-2xl font-bold mb-6 text-orange-900 flex items-center gap-2 uppercase tracking-widest italic font-mono">Yuxtaposición</h4>
+      <p className="text-lg text-slate-700 leading-relaxed mb-6 italic">Las oraciones yuxtapuestas se unen mediante signos de puntuación como la coma (,), el punto y coma (;) o los dos puntos (:).</p>
+      <div className="bg-white p-8 rounded-3xl border border-orange-100 italic space-y-6 shadow-inner">
+        <p className="text-lg font-medium">Se analizan como yuxtapuestas las oraciones explicativas que aclaran la anterior.</p>
+        <p className="text-lg font-medium">También las secuencias con marcadores discursivos parentéticos como <i>sin embargo</i>, <i>no obstante</i> o <i>por tanto</i>.</p>
+      </div>
+    </section>
+
+    <div className="bg-white p-10 rounded-[2.5rem] border shadow-sm mb-12 overflow-hidden">
+      <h4 className="text-2xl font-bold mb-8 text-orange-700 flex items-center gap-3 uppercase tracking-widest italic font-mono">Oraciones coordinadas</h4>
+      <div className="overflow-x-auto">
+        <table className="w-full text-lg text-left border-collapse">
+          <thead>
+            <tr className="bg-orange-50 text-orange-900 uppercase text-sm font-black border-b-2 border-orange-200">
+              <th className="p-6">Tipo</th>
+              <th className="p-6">Nexos (en negrita)</th>
+              <th className="p-6">Significado</th>
+            </tr>
+          </thead>
+          <tbody className="text-slate-700">
+            <tr className="border-b border-orange-50 hover:bg-orange-50/50"><td className="p-6 font-bold capitalize italic">Copulativas</td><td className="p-6 italic"><b>Y, e, ni, tanto... como</b></td><td className="p-6 italic">Suma de elementos.</td></tr>
+            <tr className="border-b border-orange-50 hover:bg-orange-50/50"><td className="p-6 font-bold capitalize italic">Disyuntivas</td><td className="p-6 italic"><b>O, u, o bien</b></td><td className="p-6 italic">Elección entre opciones.</td></tr>
+            <tr className="border-b border-orange-50 hover:bg-orange-50/50"><td className="p-6 font-bold capitalize italic">Adversativas</td><td className="p-6 italic"><b>Pero, mas, sino (que)</b></td><td className="p-6 italic">Oposición parcial.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+);
+
+const SustantivasPage = ({ onBack }) => (
+  <div className="max-w-5xl mx-auto py-16 px-8 animate-in slide-in-from-bottom-4 font-sans">
+    <BotonVolver onClick={onBack} />
+    <h2 className="text-6xl font-black text-slate-900 mb-10 border-l-8 border-blue-500 pl-8 uppercase tracking-tighter font-mono">Oraciones subordinadas sustantivas</h2>
+    <div className="bg-blue-50 p-10 rounded-[2.5rem] border border-blue-100 mb-12 shadow-sm">
+      <h4 className="text-2xl font-bold mb-6 text-blue-900 flex items-center gap-3 uppercase tracking-widest italic font-mono">Estrategia de identificación</h4>
+      <p className="text-2xl text-slate-700 mb-6 font-bold underline decoration-blue-300 underline-offset-8">Sustitución por "esto"</p>
+      <p className="text-xl mb-6 italic leading-relaxed">Cualquier oración subordinada sustantiva puede sustituirse por el pronombre demostrativo neutro <b>esto</b>.</p>
+    </div>
+
+    <div className="bg-white p-10 rounded-[2.5rem] border shadow-sm mb-12 overflow-hidden">
+      <h4 className="text-2xl font-bold mb-8 text-blue-700 flex items-center gap-3 uppercase tracking-widest italic font-mono"><TableIcon size={28} /> Clases y nexos</h4>
+      <div className="overflow-x-auto">
+        <table className="w-full text-lg text-left border-collapse">
+          <thead>
+            <tr className="bg-blue-50 text-blue-900 uppercase text-sm font-black border-b border-blue-200">
+              <th className="p-6">Tipo</th>
+              <th className="p-6">Nexos / formas</th>
+              <th className="p-6">Ejemplo</th>
+            </tr>
+          </thead>
+          <tbody className="text-slate-700">
+            <tr className="border-b border-blue-50 hover:bg-blue-50/50"><td className="p-10 font-bold capitalize italic">Declarativas</td><td className="p-10 italic"><b>Que, infinitivo, Ø (elisión formal)</b></td><td className="p-10 italic">Dijo <u><b>que</b> sí</u>.</td></tr>
+            <tr className="border-b border-blue-50 hover:bg-blue-50/50"><td className="p-10 font-bold capitalize italic">Interrogativas totales</td><td className="p-10 italic"><b>Si</b></td><td className="p-10 italic">Ignoro <u><b>si</b> viene</u>.</td></tr>
+            <tr className="hover:bg-blue-50/30 transition-colors"><td className="p-10 font-bold capitalize italic">Interrogativas parciales</td><td className="p-10 italic"><b>Qué, quién, dónde... (con tilde y función)</b></td><td className="p-10 italic">Dime <u><b>quién</b> es</u>.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+);
+
+const RelativasPage = ({ onBack }) => (
+  <div className="max-w-5xl mx-auto py-16 px-8 animate-in slide-in-from-bottom-4 font-sans">
+    <BotonVolver onClick={onBack} />
+    <h2 className="text-6xl font-black text-slate-900 mb-10 border-l-8 border-teal-500 pl-8 uppercase tracking-tighter font-mono">Oraciones subordinadas de relativo</h2>
+    
+    <section className="bg-white p-10 rounded-[2.5rem] border shadow-xl mb-12">
+      <h4 className="text-2xl font-bold mb-6 text-teal-700 flex items-center gap-3 uppercase tracking-widest italic underline decoration-teal-100 underline-offset-8"><Search size={28} /> El concepto de antecedente</h4>
+      <p className="text-xl text-slate-700 leading-relaxed mb-10 italic">El antecedente es el elemento nominal o pronominal al que se refiere el relativo. Hereda sus rasgos morfológicos y permite identificar de qué realidad hablamos.</p>
+      <div className="grid md:grid-cols-3 gap-8">
+        <div className="bg-teal-50 p-8 rounded-3xl border border-teal-100 flex flex-col shadow-sm italic transition-transform hover:-translate-y-2"><p className="font-black text-teal-800 mb-4 uppercase text-xs tracking-widest border-b-2 border-teal-200 pb-2">1. Antecedente expreso</p><p className="text-sm text-slate-600 mb-6 flex-grow">Aparece explícitamente en la oración principal.</p><p className="text-lg font-mono text-teal-900 underline decoration-teal-200">La casa <u><b>que</b> viste</u> es mía.</p><p className="text-lg font-mono text-teal-900 mt-3 underline decoration-teal-200">Lo <u><b>que</b> dijiste</u> es cierto.</p></div>
+        <div className="bg-teal-50 p-8 rounded-3xl border border-teal-100 flex flex-col shadow-sm italic transition-transform hover:-translate-y-2"><p className="font-black text-teal-800 mb-4 uppercase text-xs tracking-widest border-b-2 border-teal-200 pb-2">2. Relativas libres</p><p className="text-sm text-slate-600 mb-6 flex-grow">El antecedente está incorporado semánticamente.</p><p className="text-lg font-mono text-teal-900 underline decoration-teal-200"><u><b>Quien</b> mal anda</u> mal acaba.</p></div>
+        <div className="bg-teal-50 p-8 rounded-3xl border border-teal-100 flex flex-col shadow-sm italic transition-transform hover:-translate-y-2"><p className="font-black text-teal-800 mb-4 uppercase text-xs tracking-widest border-b-2 border-teal-200 pb-2">3. Relativas semilibres</p><p className="text-sm text-slate-600 mb-6 flex-grow">Antecedente omitido tras el artículo.</p><p className="text-lg font-mono text-teal-900 underline decoration-teal-200">El <u><b>que</b> sepa la respuesta</u>, gane.</p></div>
+      </div>
+    </section>
+
+    <div className="bg-white p-10 rounded-[2.5rem] border shadow-sm mb-12 overflow-hidden">
+      <h4 className="text-2xl font-bold mb-8 text-teal-700 flex items-center gap-3 uppercase tracking-widest italic text-base font-mono"><TableIcon size={28} /> Nexos relativos y función</h4>
+      <div className="overflow-x-auto">
+        <table className="w-full text-lg text-left border-collapse">
+          <thead><tr className="bg-teal-50 text-teal-900 uppercase text-sm font-black border-b-2 border-teal-200"><th className="p-6">Categoría</th><th className="p-6">Nexos (en negrita)</th><th className="p-6">Función interna</th></tr></thead>
+          <tbody className="text-slate-700 italic">
+            <tr className="border-b border-teal-50 hover:bg-teal-50/50"><td>Pronombres</td><td><b>Que, cual, quien, cuanto</b></td><td>Sujeto, CD, Término de preposición...</td></tr>
+            <tr className="border-b border-teal-50 hover:bg-teal-50/50"><td>Determinantes</td><td><b>Cuyo, cuanto</b></td><td>Actualizador del sustantivo (Det.)</td></tr>
+            <tr className="hover:bg-teal-50/50"><td>Adverbios</td><td><b>Donde, cuando, como</b></td><td>CCL, CCT, CCM...</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div className="p-10 bg-amber-50 rounded-b-[2.5rem] border-t-2 border-amber-100 text-lg text-amber-800 italic font-medium">Nota académica: El relativo <b>el cual / la cual</b> solo puede aparecer tras coma (explicativa) o tras preposición.</div>
+    </div>
+  </div>
+);
+
+const AdverbialesPage = ({ onBack }) => (
+  <div className="max-w-[1200px] mx-auto py-16 px-8 animate-in slide-in-from-bottom-4 font-sans">
+    <BotonVolver onClick={onBack} />
+    <h2 className="text-7xl font-black text-slate-900 mb-12 border-l-[16px] border-purple-500 pl-10 uppercase tracking-tighter font-mono">Oraciones subordinadas adverbiales</h2>
+    
+    <section className="bg-purple-900 text-white p-16 rounded-[4rem] shadow-2xl mb-16 relative overflow-hidden">
+      <h4 className="text-4xl font-bold mb-8 flex items-center gap-4 text-purple-200 uppercase tracking-widest italic">Prótasis y apódosis</h4>
+      <p className="text-2xl mb-12 text-purple-100 font-medium italic">En las oraciones condicionales y concesivas, distinguimos dos partes interdependientes:</p>
+      <div className="grid md:grid-cols-2 gap-12">
+        <div className="bg-purple-800/50 p-10 rounded-[2.5rem] border-2 border-purple-700 italic shadow-xl"><p className="font-black text-blue-300 mb-6 uppercase text-sm tracking-widest">La prótasis</p><p className="text-xl">Contiene la condición o el nexo. Marca el supuesto hipotético.</p><p className="mt-8 text-2xl font-mono underline decoration-blue-300 underline-offset-[10px] italic"><u><b>Si</b> vienes</u> (prótasis)...</p></div>
+        <div className="bg-purple-800/50 p-10 rounded-[2.5rem] border-2 border-purple-700 italic shadow-xl"><p className="font-black text-blue-300 mb-6 uppercase text-sm tracking-widest">La apódosis</p><p className="text-xl">Expresa el resultado o consecuencia lógica.</p><p className="mt-8 text-2xl font-mono italic">...avísame (apódosis).</p></div>
+      </div>
+    </section>
+
+    <div className="bg-white p-12 rounded-[3rem] border-2 border-slate-50 shadow-xl mb-16 overflow-hidden font-sans">
+      <h4 className="text-4xl font-bold mb-10 text-purple-700 flex items-center gap-4 uppercase tracking-widest italic text-xl font-mono"><TableIcon size={36} /> Clasificación y nexos</h4>
+      <div className="overflow-x-auto">
+        <table className="w-full text-2xl text-left border-collapse">
+          <thead><tr className="bg-purple-50 text-purple-900 uppercase text-lg font-black border-b-2 border-purple-200"><th className="p-8">Relación</th><th className="p-8">Nexos (en negrita)</th><th className="p-8">Interdependencia</th></tr></thead>
+          <tbody className="text-slate-700 italic">
+            <tr className="border-b border-purple-50 hover:bg-purple-50/50"><td>Condicionales</td><td><b>Si, siempre que, como</b></td><td className="font-bold text-purple-600 uppercase">Sí</td></tr>
+            <tr className="border-b border-purple-50 hover:bg-purple-50/50"><td>Concesivas</td><td><b>Aunque, si bien, por más que</b></td><td className="font-bold text-purple-600 uppercase">Sí</td></tr>
+            <tr className="border-b border-purple-50 hover:bg-purple-50/50"><td>Ilativas</td><td><b>Luego, conque, así que</b></td><td className="font-bold text-purple-600 uppercase">Sí</td></tr>
+            <tr className="border-b border-purple-50 hover:bg-purple-50/50"><td>Comparativas</td><td><b>Más... que, menos... que, tan... como</b></td><td className="font-bold text-purple-600 uppercase">Sí</td></tr>
+            <tr className="border-b border-purple-50 hover:bg-purple-50/50"><td>Consecutivas</td><td><b>Tan... que, tanto... que</b></td><td className="font-bold text-purple-600 uppercase">Sí</td></tr>
+            <tr className="border-b border-purple-50 hover:bg-purple-50/50"><td>Causales</td><td><b>Ya que, puesto que, como, dado que</b></td><td className="font-bold text-purple-600 uppercase">Sí</td></tr>
+            <tr className="hover:bg-purple-50/30 transition-colors"><td>Temporales / modales</td><td><b>Mientras, según</b></td><td className="text-slate-400 uppercase font-bold">No</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+);
+
+const App = () => {
+  const [currentPage, setCurrentPage] = useState('inicio');
+  const [practiceView, setPracticeView] = useState('menu');
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [testFinished, setTestFinished] = useState(false);
+  const [userAnswers, setUserAnswers] = useState({});
+  const [activeCheck, setActiveCheck] = useState({});
+  const [cardFlipped, setCardFlipped] = useState({});
+
+  useEffect(() => { window.scrollTo(0, 0); }, [currentPage, practiceView]);
+
+  const testQuestions = useMemo(() => [
+    { q: "¿Cuál es la diferencia formal principal entre un relativo y un interrogativo?", a: "Los interrogativos siempre llevan tilde diacrítica.", o: ["El interrogativo tiene antecedente.", "Los interrogativos siempre llevan tilde diacrítica.", "El relativo no cumple función sintáctica."] },
+    { q: "En 'lo que me gusta es el cine', ¿qué es 'lo'?", a: "Antecedente expreso pronominal.", o: ["Un artículo determinante.", "Antecedente expreso pronominal.", "Un nexo relativo libre."] },
+    { q: "¿Dónde puede aparecer el relativo 'el cual'?", a: "Tras coma o preposición.", o: ["En cualquier posición.", "Solo al inicio de frase.", "Tras coma o preposición."] },
+    { q: "¿Qué prueba se usa para identificar una subordinada sustantiva?", a: "Sustitución por 'esto'.", o: ["Sustitución por 'lo'.", "Sustitución por 'esto'.", "Sustitución por un adjetivo."] },
+    { q: "En las condicionales, la parte que contiene el nexo se llama...", a: "Prótasis.", o: ["Apódosis.", "Prótasis.", "Interordinada."] },
+    { q: "¿Cuál de estos nexos introduce una sustantiva de término?", a: "Porque.", o: ["Donde.", "Porque.", "Cuando."] },
+    { q: "¿Qué función tiene el nexo 'que' en 'el libro que leí'?", a: "Complemento directo.", o: ["Sujeto.", "Complemento directo.", "Término de preposición."] },
+    { q: "Las relativas explicativas van siempre...", a: "Entre comas.", o: ["Entre comas.", "Sin comas.", "Tras preposición."] },
+    { q: "En 'como no viniste, me fui', ¿qué valor tiene 'como'?", a: "Causal.", o: ["Condicional.", "Causal.", "Modal."] },
+    { q: "¿Qué es una relativa libre?", a: "La que lleva el antecedente incorporado.", o: ["La que no tiene nexo.", "La que lleva el antecedente incorporado.", "La que empieza por el artículo 'el'."] },
+    { q: "Un relativo tiene doble función: nexo y...", a: "Función sintáctica interna.", o: ["Función de antecedente.", "Función sintáctica interna.", "Modificador oracional."] },
+    { q: "¿Qué clase de subordinada es 'al salir de clase'?", a: "Adverbial de infinitivo.", o: ["Sustantiva de sujeto.", "Adverbial de infinitivo.", "Relativa semilibre."] },
+    { q: "En 'dime si vendrás', ¿qué función tiene la subordinada?", a: "Complemento directo.", o: ["Sujeto.", "Complemento directo.", "Término de preposición."] },
+    { q: "¿Cuál es la apódosis en 'si llueve, me mojo'?", a: "me mojo", o: ["si llueve", "me mojo", "llueve"] },
+    { q: "Las comparativas son oraciones...", a: "Interdependientes.", o: ["Independientes.", "Interdependientes.", "Yuxtapuestas."] },
+    { q: "En el ámbito jurídico, la conjunción 'que' puede...", a: "Elidirse.", o: ["Elidirse.", "Llevar tilde.", "Ser sustituida por 'si'."] },
+    { q: "¿Qué valor tiene 'mientras'?", a: "Temporal de simultaneidad.", o: ["Causal.", "Temporal de simultaneidad.", "Concesivo."] },
+    { q: "En 'la chica con la cual hablé', 'la cual' es...", a: "Término de preposición.", o: ["Sujeto.", "Término de preposición.", "Complemento directo."] },
+    { q: "¿Qué es el antecedente?", a: "El elemento al que se refiere el relativo.", o: ["El verbo principal.", "El nexo de la oración.", "El elemento al que se refiere el relativo."] },
+    { q: "En 'quien bien te quiere te hará llorar', el relativo es...", a: "Libre.", o: ["Expreso.", "Libre.", "Semilibre."] }
+  ], []);
+
+  const [testQuests, setTestQuests] = useState(testQuestions.slice(0, 20));
+
+  const startNewTest = () => {
+    setTestQuests([...testQuestions].sort(() => 0.5 - Math.random()).slice(0, 20));
+    setTestFinished(false);
+    setUserAnswers({});
+  };
+
+  const practiceCardsData = [
+    { id: 1, text: "Me encanta <u><b>que</b> me mires</u>", type: "Sub. sustantiva sujeto", explanation: "Declarativa con conjunción 'que' sin función sintáctica." },
+    { id: 2, text: "Dime <u><b>si</b> vendrás mañana</u>", type: "Sub. sustantiva CD", explanation: "Interrogativa indirecta total con nexo 'si' que marca la prótasis del sentido interrogativo." },
+    { id: 3, text: "Lo <u><b>que</b> me gusta</u> es el cine", type: "Sub. de relativo con ant. expreso", explanation: "El pronombre 'lo' es el antecedente del relativo 'que'." },
+    { id: 4, text: "El chico <u><b>que</b> viste</u> es mi hermano", type: "Sub. de relativo especificativa", explanation: "Nexo 'que' con función de CD." },
+    { id: 5, text: "Vino para <u><b>que</b> lo ayudaras</u>", type: "Sub. sustantiva término", explanation: "Análisis del GTG: preposición (para) + término (oración sustantiva)." },
+    { id: 6, text: "<u><b>Terminado</b> el discurso</u>, todos aplaudieron", type: "Sub. adverbial (participio absoluto)", explanation: "Estructura de participio con sujeto léxico propio." },
+    { id: 7, text: "<u><b>Al llegar</b> a casa</u>, encendió la luz", type: "Sub. adverbial (al + infinitivo)", explanation: "Valor temporal de simultaneidad." },
+    { id: 8, text: "Le ruego <u>se ponga en contacto</u>", type: "Sub. sustantiva declarativa", explanation: "Elisión formal del nexo 'que' en ámbitos jurídico-administrativos." },
+    { id: 9, text: "Vino <u><b>donde</b> lo llamaron</u>", type: "Sub. de relativo libre", explanation: "Antecedente incorporado en el adverbio relativo 'donde'." },
+    { id: 10, text: "Estudia para <u><b>aprobar</b></u>", type: "Sub. sustantiva término", explanation: "Infinitivo como término de la preposición 'para'." },
+    { id: 11, text: "Ignoro <u><b>quién</b> ha sido</u>", type: "Sub. sustantiva CD", explanation: "Interrogativa parcial. El nexo 'quién' tiene función de sujeto." },
+    { id: 12, text: "<u><b>Habiendo terminado</b></u>, se fue", type: "Sub. adverbial (gerundio)", explanation: "Valor temporal anterior inmediato." },
+    { id: 13, text: "Lo hizo <b>por</b><u><b>que</b> tenía miedo</u>", type: "Sub. sustantiva término", explanation: "Según el GTG: preposición (por) + término (que tenía miedo)." },
+    { id: 14, text: "La calle <u><b>donde</b> nací</u> es esta", type: "Sub. de relativo especificativa", explanation: "Nexo 'donde' con función de CCL." },
+    { id: 15, text: "Quería <u><b>que</b> me dieras el libro</u>", type: "Sub. sustantiva CD", explanation: "Equivale a 'quería esto'." },
+    { id: 16, text: "El examen, <u><b>que</b> era fácil</u>, me salió bien", type: "Sub. de relativo explicativa", explanation: "Información explicativa entre comas." },
+    { id: 17, text: "<u><b>Si</b> quieres</u>, te ayudo", type: "Sub. adverbial condicional", explanation: "Nexo 'si' marcando la prótasis del supuesto." },
+    { id: 18, text: "Es tan alto <u><b>que</b> no cabe</u>", type: "Sub. adverbial consecutiva", explanation: "Relación interdependiente." },
+    { id: 19, text: "<u><b>Según</b> me dijo</u>, no vendrá", type: "Sub. adverbial modal", explanation: "Nexo 'según' que introduce el modo de la acción." },
+    { id: 20, text: "A pesar de <u><b>que</b> llovía</u>, salió", type: "Sub. sustantiva término", explanation: "Término concesivo de la preposición." }
+  ];
+
+  const inverseChallenges = [
+    { id: 1, req: ["Sujeto tácito", "Subordinada sustantiva de CD", "C. de régimen"], opts: ["A) El alumno dice que confía en el éxito.", "B) Deseo que confíes en tus capacidades.", "C) Se arrepintió de lo que dijo ayer."], ans: "B", exp: "En B, el sujeto está elidido (Yo), 'que confíes...' es CD y 'en tus capacidades' es C. Régimen." },
+    { id: 2, req: ["Pasiva refleja", "Verbo copulativo", "Adjetivo"], opts: ["A) Se anunció que el resultado sería positivo.", "B) Conviene que el ejercicio sea fácil.", "C) Hace falta que vengas pronto."], ans: "A", exp: "Pasiva refleja ('Se anunció'), subordinada con verbo copulativo ('sería') e incluye el adjetivo ('positivo')." },
+    { id: 3, req: ["Relativa libre", "Atributo", "Adverbio modificador"], opts: ["A) Quien estudie aprobará el examen.", "B) El que llegue tarde será castigado.", "C) Quien gane será perfectamente feliz."], ans: "C", exp: "'Quien gane' es relativa libre, 'feliz' es atributo y 'perfectamente' es adverbio modificador." },
+    { id: 4, req: ["Prótasis condicional", "CD 'lo' en ambas oraciones", "Perífrasis"], opts: ["A) Si lo compras, lo vas a disfrutar.", "B) Cuando lo vengas a ver, tráelo pronto.", "C) Si puedes, ayúdame con este ejercicio."], ans: "A", exp: "Prótasis 'si lo compras' (CD lo), apódosis con CD 'lo' y perífrasis 'vas a disfrutar'." },
+    { id: 5, req: ["Sustantiva de término", "Complemento indirecto", "Adjetivo calificativo"], opts: ["A) Me gusta la casa azul donde vives ahora.", "B) Entregó el premio a la que más corrió.", "C) Le convenció de que la idea era brillante."], ans: "C", exp: "Término de prep. ('de que...'), CI ('Le') y adjetivo ('brillante')." }
+  ];
+
+  const Navigation = () => (
+    <nav className="bg-slate-900 text-white p-6 sticky top-0 z-50 shadow-xl border-b border-slate-700 font-sans">
+      <div className="max-w-[1600px] mx-auto flex justify-between items-center">
+        <div className="flex items-center gap-3 cursor-pointer group" onClick={() => {setCurrentPage('inicio'); setPracticeView('menu');}}>
+          <div className="bg-blue-600 p-2 rounded-xl group-hover:bg-blue-500 transition-colors shadow-lg"><BookOpen size={28} className="text-white" /></div>
+          <span className="font-black text-2xl tracking-tighter uppercase font-sans text-blue-400">Sintaxis compuesta</span>
+        </div>
+        <div className="hidden lg:flex gap-4">
+          {['inicio', 'independientes', 'sustantivas', 'relativas', 'adverbiales', 'práctica'].map((id) => (
+            <button key={id} onClick={() => {setCurrentPage(id); if(id === 'práctica') setPracticeView('menu');}} className={`px-6 py-3 rounded-full text-base font-bold transition-all capitalize ${currentPage === id ? 'bg-blue-600 text-white shadow-xl' : 'hover:bg-slate-800 text-slate-300'}`}>{id}</button>
+          ))}
+        </div>
+        <button className="lg:hidden p-3 hover:bg-slate-800 rounded-2xl" onClick={() => setIsMenuOpen(!isMenuOpen)}>{isMenuOpen ? <X size={32} /> : <Menu size={32} />}</button>
+      </div>
+      {isMenuOpen && (
+        <div className="lg:hidden bg-slate-900 p-8 absolute w-full left-0 flex flex-col gap-6 shadow-2xl border-b border-slate-700 animate-in slide-in-from-top duration-300">
+          {['inicio', 'independientes', 'sustantivas', 'relativas', 'adverbiales', 'práctica'].map((id) => (
+            <button key={id} onClick={() => {setCurrentPage(id); if(id === 'práctica') setPracticeView('menu'); setIsMenuOpen(false);}} className="text-left p-4 rounded-xl hover:bg-slate-800 capitalize font-bold text-xl">{id}</button>
+          ))}
+        </div>
+      )}
+    </nav>
+  );
+
+  return (
+    <div className="min-h-screen bg-slate-50 font-sans text-slate-900 selection:bg-blue-100 overflow-x-hidden">
+      <Navigation />
+      <div className="min-h-[80vh]">
+        {currentPage === 'inicio' && <HomePage setCurrentPage={setCurrentPage} setPracticeView={setPracticeView} />}
+        {currentPage === 'independientes' && <IndependientesPage onBack={() => setCurrentPage('inicio')} />}
+        {currentPage === 'sustantivas' && <SustantivasPage onBack={() => setCurrentPage('inicio')} />}
+        {currentPage === 'relativas' && <RelativasPage onBack={() => setCurrentPage('inicio')} />}
+        {currentPage === 'adverbiales' && <AdverbialesPage onBack={() => setCurrentPage('inicio')} />}
+        {currentPage === 'práctica' && (
+          <div className="max-w-[1400px] mx-auto py-16 px-6 animate-in slide-in-from-bottom-4">
+            {practiceView === 'menu' && (
+              <>
+                <BotonVolver onClick={() => setCurrentPage('inicio')} />
+                <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-10">
+                  <TarjetaPractica title="Tarjetas" icon={<CreditCard size={40} />} desc="20 oraciones para clasificar." color="blue" onClick={() => setPracticeView('tarjetas')} />
+                  <TarjetaPractica title="Pares mínimos" icon={<ImageIcon size={40} />} desc="Contraste de significados con IA." color="teal" onClick={() => setPracticeView('pares')} />
+                  <TarjetaPractica title="Test de nivel" icon={<Brain size={40} />} desc="20 preguntas teóricas." color="purple" onClick={() => {startNewTest(); setPracticeView('test');}} />
+                  <TarjetaPractica title="Análisis inverso" icon={<RefreshCcw size={40} />} desc="Construye oraciones." color="orange" onClick={() => setPracticeView('inverso')} />
+                </div>
+              </>
+            )}
+
+            {practiceView === 'tarjetas' && (
+              <div>
+                <BotonVolver onClick={() => setPracticeView('menu')} />
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10">
+                  {practiceCardsData.map(card => (
+                    <FlashCard key={card.id} card={card} isFlipped={cardFlipped[card.id]} onFlip={() => setCardFlipped({...cardFlipped, [card.id]: !cardFlipped[card.id]})} />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {practiceView === 'pares' && (
+              <div className="space-y-12 font-sans">
+                <BotonVolver onClick={() => setPracticeView('menu')} />
+                <MinimalPairItem title="Sustantiva vs relativa" a="Dime <u><b>qué</b> buscas</u>." b="Dime lo <u><b>que</b> buscas</u>." hint="Fíjate en la tilde diacrítica y en el antecedente expreso 'lo'." exp="En A, 'qué' es un **interrogativo** (con tilde) que introduce una **sustantiva interrogativa indirecta**. En B, 'que' es un **relativo** sin tilde que remite al **antecedente expreso** 'lo'." imagePrompt="Pedagogical comparison. Left: glowing blue question mark in a thought bubble. Right: hand pointing to a real object on a desk. Modern flat style." />
+                <MinimalPairItem title="Especificativa vs explicativa" a="Los alumnos <u><b>que</b> estudiaron</u> aprobaron." b="Los alumnos, <u><b>que</b> estudiaron</u>, aprobaron." hint="Observa la puntuación y el efecto restrictivo sobre el grupo." exp="En A, la oración es **restrictiva**; solo aprueban los que estudiaron. En B, es **explicativa**; se informa de que todos estudiaron y todos aprobaron." imagePrompt="Infographic. Left: spotlight circle on a specific subset of people in a crowd (restriction). Right: one large circle embracing the entire crowd (explanation). Clean vector art." />
+                <MinimalPairItem title="Infinitivo sustantivo vs término" a="Deseo <u><b>comer</b> pizza</u>." b="Vino para <u><b>comer</b> pizza</u>." hint="Intenta la sustitución por 'esto'." exp="En A, es una **sustantiva declarativa de infinitivo** (CD). En B, el infinitivo es el **término de la preposición** 'para'." imagePrompt="Linguistic brain concept. Left: head icon thinking of pizza. Right: person running towards a pizza sign. Professional lines." />
+              </div>
+            )}
+
+            {practiceView === 'test' && (
+              <div className="bg-white p-12 rounded-[2.5rem] shadow-2xl border border-slate-50 font-sans">
+                <div className="flex justify-between items-center mb-10 border-b-2 pb-8 font-sans"><h3 className="text-3xl font-black uppercase text-purple-700 italic">Test de sintaxis</h3>{testFinished && <button onClick={startNewTest} className="text-sm font-bold uppercase text-purple-600 border-2 border-purple-200 px-6 py-3 rounded-full hover:bg-purple-50 transition-all font-bold">Generar nuevo</button>}</div>
+                <div className="space-y-16">
+                  {testQuests.map((q, i) => (
+                    <div key={i} className="space-y-6">
+                      <p className="font-bold text-2xl text-slate-800 leading-snug"><span className="text-purple-500 mr-2">{i+1}.</span> {q.q}</p>
+                      <div className="grid gap-4">
+                        {q.o.map((opt, idx) => (
+                          <button key={idx} disabled={testFinished} onClick={() => setUserAnswers({...userAnswers, [i]: opt})} className={`p-6 rounded-2xl text-left border-2 transition-all text-lg font-medium ${userAnswers[i] === opt ? (testFinished ? (opt === q.a ? 'bg-green-100 border-green-500' : 'bg-red-100 border-red-500') : 'bg-purple-100 border-purple-500 shadow-md scale-[1.01]') : (testFinished && opt === q.a ? 'bg-green-50 border-green-200' : 'bg-slate-50 border-slate-100 hover:bg-slate-50')}`}>{opt}</button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                {!testFinished && <div className="mt-16 text-center"><button onClick={() => { window.scrollTo(0,0); setTestFinished(true); }} className="bg-purple-600 text-white px-16 py-5 rounded-full font-black uppercase text-lg tracking-widest shadow-lg">Finalizar</button></div>}
+                {testFinished && (
+                  <div className="mt-16 p-12 bg-slate-900 text-white rounded-[2.5rem] text-center animate-bounce shadow-2xl">
+                    <p className="text-6xl font-black mb-2">{testQuests.reduce((acc, q, i) => acc + (userAnswers[i] === q.a ? 1 : 0), 0)} / 20</p>
+                    <p className="text-slate-400 uppercase tracking-widest font-bold text-sm">Puntuación final</p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {practiceView === 'inverso' && (
+              <div className="space-y-12">
+                <BotonVolver onClick={() => setPracticeView('menu')} />
+                <h3 className="text-3xl font-black uppercase text-orange-600 mb-10 italic">Desafío de análisis inverso</h3>
+                {inverseChallenges.map((ex) => (
+                  <div key={ex.id} className="bg-white p-10 rounded-[2.5rem] border shadow-sm mb-10 hover:shadow-xl transition-shadow">
+                    <div className="flex flex-wrap gap-4 mb-8 font-sans">{ex.req.map((r, idx) => <span key={idx} className="bg-slate-100 text-slate-700 px-5 py-2.5 rounded-xl text-sm font-black uppercase tracking-widest border border-slate-200 font-sans shadow-sm">{r}</span>)}</div>
+                    <div className="grid gap-6 mb-10">
+                      {ex.opts.map((opt, idx) => {
+                         const letter = opt.charAt(0);
+                         return <button key={idx} onClick={() => setUserAnswers({...userAnswers, [`inv${ex.id}`]: letter})} className={`p-8 rounded-2xl text-left border-2 transition-all text-2xl italic ${userAnswers[`inv${ex.id}`] === letter ? 'bg-orange-50 border-orange-500 shadow-sm scale-[1.01]' : 'bg-slate-50 border-slate-100 hover:bg-slate-50'}`}>{opt}</button>
+                      })}
+                    </div>
+                    <div className="flex flex-col lg:flex-row items-center gap-10">
+                      <button onClick={() => setActiveCheck({...activeCheck, [ex.id]: true})} className="bg-orange-600 text-white px-12 py-4 rounded-full font-black text-lg uppercase tracking-widest shadow-xl transition-all">Verificar</button>
+                      {activeCheck[ex.id] && <div className={`flex-grow p-8 rounded-3xl text-xl italic shadow-inner border-l-[16px] ${userAnswers[`inv${ex.id}`] === ex.ans ? 'bg-green-50 text-green-700 border-green-200' : 'bg-red-50 text-red-700 border-red-200'}`}><b>Explicación científica:</b> {ex.exp}</div>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      <footer className="bg-slate-900 text-slate-400 py-24 px-8 text-center border-t border-slate-800 mt-40">
+        <div className="max-w-4xl mx-auto text-xs">
+          <div className="flex justify-center gap-10 mb-8 text-slate-500 font-bold uppercase tracking-[0.3em]">
+            <span className="border-b-2 border-slate-700 pb-3">NGLE</span>
+            <span className="border-b-2 border-slate-700 pb-3">GTG</span>
+          </div>
+          <div className="leading-relaxed opacity-60 italic text-xl">
+            Material diseñado por <span className="text-slate-300 font-bold">Georgina Via</span><br />
+            Fuentes: <span className="text-slate-300 font-medium italic">Alfonso Ruiz de Aguirre y Silvia Rodríguez</span>
+          </div>
+        </div>
+      </footer>
+
+      <style>{`
+        .rotate-y-180 { transform: rotateY(180deg); }
+        .perspective-1000 { perspective: 2500px; }
+        .transform-style-3d { transform-style: preserve-3d; }
+        .backface-hidden { backface-visibility: hidden; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(30px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-in { animation: fadeIn 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
+        u { text-decoration-color: #3b82f6; text-decoration-thickness: 3px; text-underline-offset: 8px; }
+        .font-sans { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+      `}</style>
+    </div>
+  );
+};
+
+export default App;
